@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "835177013409",
+    "project_id": "nothing-messages-official",
+    "storage_bucket": "nothing-messages-official.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:835177013409:android:460e0f8432a923589f10e0",
+        "android_client_info": {
+          "package_name": "com.threalcocoboy.essentialnotes"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "835177013409-790e21mf0bf2a28l3dnc8gu85nsda0oq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCr9mCAKv51kxxtjuFEJaha1Z52trlLlUk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "835177013409-790e21mf0bf2a28l3dnc8gu85nsda0oq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:835177013409:android:426c88a77fac36719f10e0",
+        "android_client_info": {
+          "package_name": "com.threalcocoboy.nothingmessages"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "835177013409-o6s43sph3atnuc4l5hh717lq1kpihrq2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.threalcocoboy.nothingmessages",
+            "certificate_hash": "a23b76b828f421b38050303418512ebe367f095e"
+          }
+        },
+        {
+          "client_id": "835177013409-790e21mf0bf2a28l3dnc8gu85nsda0oq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCr9mCAKv51kxxtjuFEJaha1Z52trlLlUk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "835177013409-790e21mf0bf2a28l3dnc8gu85nsda0oq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
