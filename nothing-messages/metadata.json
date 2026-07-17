@@ -1,6 +1,6 @@
 {
   "name": "Nothing Messages",
-  "description": "A premium, native SMS/RCS style messaging app for Nothing OS, featuring an AI-powered \u0027Nothing Compose\u0027 writing assistant.",
+  "description": "A premium, native SMS/RCS style messaging app for Nothing OS, featuring an AI-powered \u0027Essential Compose\u0027 writing assistant.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

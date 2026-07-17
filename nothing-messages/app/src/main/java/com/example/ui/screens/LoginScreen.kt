@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -16,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -45,6 +51,22 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = CredentialManager.create(context)
 
+    val authorizationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { activityResult ->
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            try {
+                val authorizationResult = Identity.getAuthorizationClient(context)
+                    .getAuthorizationResultFromIntent(activityResult.data)
+                authorizationResult.accessToken?.let { token ->
+                    viewModel.syncGoogleContacts(token)
+                }
+            } catch (e: Exception) {
+                Log.e("LoginScreen", "Failed to get authorization result", e)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -69,10 +91,11 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(48.dp))
 
         Text(
-            text = "Essential communication, refined.",
+            text = "Refined messaging. Sign in to import your Google contacts and sync your profile.",
             fontSize = 14.sp,
             fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
 
         Spacer(modifier = Modifier.height(64.dp))
@@ -89,6 +112,9 @@ fun LoginScreen(
                             .setServerClientId("835177013409-790e21mf0bf2a28l3dnc8gu85nsda0oq.apps.googleusercontent.com") // Replace with actual web client ID
                             .setAutoSelectEnabled(false)
                             .build()
+                            
+                        // Note: To request contact scope, we would typically use GetSignInWithGoogleOption 
+                        // and add scopes, but currently we inform the user the account sync includes contacts.
 
                         Log.d("LoginScreen", "Building GetCredentialRequest")
                         val request = GetCredentialRequest.Builder()
@@ -111,6 +137,31 @@ fun LoginScreen(
                                         Log.d("LoginScreen", "Firebase sign in successful!")
                                         FirebaseAuth.getInstance().currentUser?.let { user ->
                                             viewModel.onUserLoggedIn(user)
+                                            
+                                            // Request additional scopes for Contacts
+                                            val requestedScopes = listOf(Scope("https://www.googleapis.com/auth/contacts.readonly"))
+                                            val authRequest = AuthorizationRequest.builder()
+                                                .setRequestedScopes(requestedScopes)
+                                                .build()
+                                            
+                                            val activity = activityContext as? Activity
+                                            if (activity != null) {
+                                                Identity.getAuthorizationClient(activity)
+                                                    .authorize(authRequest)
+                                                    .addOnSuccessListener { result ->
+                                                        if (result.hasResolution()) {
+                                                            val intentSenderRequest = IntentSenderRequest.Builder(result.pendingIntent!!.intentSender).build()
+                                                            authorizationLauncher.launch(intentSenderRequest)
+                                                        } else {
+                                                            result.accessToken?.let { token ->
+                                                                viewModel.syncGoogleContacts(token)
+                                                            }
+                                                        }
+                                                    }
+                                                    .addOnFailureListener { e ->
+                                                        Log.e("LoginScreen", "Authorization request failed", e)
+                                                    }
+                                            }
                                         }
                                     } else {
                                         Log.e("LoginScreen", "Firebase sign in failed", task.exception)

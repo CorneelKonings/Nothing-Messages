@@ -1,0 +1,6 @@
+- [x] Update dependencies in `libs.versions.toml` and `build.gradle.kts`
+- [x] Implement `GoogleContactsSyncManager` to fetch contacts from Google People API
+- [x] Update `LoginScreen.kt` to include Google Contacts authorization scope
+- [x] Update `MainViewModel.kt` to handle contact sync and improve SMS import
+- [x] Ensure automatic SMS sync is triggered in `SmsOnboarding.kt`
+- [ ] Verify functionality (Manual/Automated)

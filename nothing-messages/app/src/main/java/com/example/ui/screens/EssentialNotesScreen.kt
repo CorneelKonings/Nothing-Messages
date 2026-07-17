@@ -78,7 +78,8 @@ fun EssentialNotesScreen(
                     viewModel.createNote(text)
                 }
             },
-            existingNote = noteToEdit
+            existingNote = noteToEdit,
+            isAiEnabled = viewModel.isAiEnabled
         )
     }
 
@@ -661,7 +662,7 @@ fun NoteCardItem(
                         modifier = Modifier.weight(1f)
                     )
 
-                    if (note.aiDetectedActions == null) {
+                    if (note.aiDetectedActions == null && viewModel.isAiEnabled) {
                         Button(
                             onClick = { viewModel.analyzeExistingNote(note) },
                             shape = RoundedCornerShape(12.dp),
@@ -721,7 +722,8 @@ fun AddNoteDialog(
     onDismiss: () -> Unit,
     onSavePlain: (String) -> Unit,
     onSaveAI: (String) -> Unit,
-    existingNote: NoteEntity? = null
+    existingNote: NoteEntity? = null,
+    isAiEnabled: Boolean = true
 ) {
     var text by remember { mutableStateOf(existingNote?.text ?: "") }
 
@@ -744,7 +746,7 @@ fun AddNoteDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (existingNote != null) "Bewerk je notitie." else "Voeg een notitie toe of laat AI deze organiseren.",
+                    text = if (existingNote != null) "Edit your note." else "Add a note or let AI organize it.",
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
@@ -757,7 +759,7 @@ fun AddNoteDialog(
                 onValueChange = { text = it },
                 placeholder = {
                     Text(
-                        text = "Type hier je notitie, herinnering of alarm...",
+                        text = "Type your note, reminder, or alarm here...",
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)
@@ -806,27 +808,34 @@ fun AddNoteDialog(
                 }
 
                 // Send to AI
-                Button(
-                    onClick = {
-                        if (text.isNotBlank()) {
-                            onSaveAI(text)
-                            onDismiss()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onBackground,
-                        contentColor = MaterialTheme.colorScheme.background
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("SEND TO AI (ORGANIZE)", fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                if (isAiEnabled) {
+                    Button(
+                        onClick = {
+                            if (text.isNotBlank()) {
+                                onSaveAI(text)
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.background
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "SEND TO AI (ORGANIZE)",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 // Cancel button

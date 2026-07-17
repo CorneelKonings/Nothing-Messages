@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Nothing Messages</string>
+    <string name="feedback_notice">Your feedback, including screenshots, helps us improve Nothing Messages. By submitting, you agree to our data collection policy.</string>
 </resources>

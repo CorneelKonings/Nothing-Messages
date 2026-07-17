@@ -51,6 +51,13 @@ android {
     compose = true
     buildConfig = true
   }
+  packaging {
+    resources {
+      excludes += "/META-INF/{AL2.0,LGPL2.1}"
+      excludes += "META-INF/INDEX.LIST"
+      excludes += "META-INF/DEPENDENCIES"
+    }
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
@@ -106,6 +113,9 @@ dependencies {
   // If you are using Firebase Auth with other providers (e.g. Email/Password), you may only need
   // firebase-auth.
   implementation(libs.firebase.auth)
+  implementation(libs.play.services.auth)
+  implementation(libs.google.api.services.people)
+  implementation(libs.google.api.client.android)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
@@ -118,6 +128,8 @@ dependencies {
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+  implementation(libs.firebase.appdistribution.api)
+  debugImplementation(libs.firebase.appdistribution)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

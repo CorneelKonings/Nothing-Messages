@@ -66,6 +66,8 @@ import com.example.ui.screens.SmsOnboarding
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.NothingRed
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.appdistribution.InterruptionLevel
+import com.google.firebase.appdistribution.FirebaseAppDistribution
 
 import com.example.ui.screens.NothingDotsBackground
 
@@ -99,6 +101,13 @@ class MainActivity : ComponentActivity() {
             intent.getStringExtra("chat_id")?.let { chatId ->
                 viewModel.navigateTo(Screen.ChatDetail(chatId))
             }
+        }
+
+        if (BuildConfig.DEBUG) {
+            FirebaseAppDistribution.getInstance().showFeedbackNotification(
+                R.string.feedback_notice,
+                InterruptionLevel.HIGH
+            )
         }
 
         setContent {

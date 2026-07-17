@@ -82,11 +82,75 @@ fun SmsOnboarding(
                     onNext = { step = 3 },
                     requestDefaultSms = requestDefaultSms
                 )
-                3 -> ApiKeyStep(viewModel = viewModel, onNext = { step = 4 })
-                4 -> NothingComposeTutorialStep(onNext = { step = 5 })
-                5 -> EssentialNotesTutorialStep(onNext = { step = 6 })
-                6 -> CompletionStep(onFinish = { viewModel.completeOnboarding() })
+                3 -> AiToggleStep(
+                    viewModel = viewModel,
+                    onNext = { 
+                        if (viewModel.isAiEnabled) step = 4 else step = 6 
+                    }
+                )
+                4 -> ApiKeyStep(viewModel = viewModel, onNext = { step = 5 })
+                5 -> NothingComposeTutorialStep(onNext = { step = 6 })
+                6 -> EssentialNotesTutorialStep(viewModel = viewModel, onNext = { step = 7 })
+                7 -> CompletionStep(onFinish = { viewModel.completeOnboarding() })
             }
+        }
+    }
+}
+
+@Composable
+fun AiToggleStep(viewModel: MainViewModel, onNext: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        NothingDotMatrixText(
+            text = "AI Features",
+            dotSize = 3.dp,
+            charSpacing = 4.dp,
+            activeColor = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(modifier = Modifier.height(32.dp))
+        Text(
+            text = "Nothing Messages includes AI features like Essential Compose and note organization. You can enable them now or disable them for a standard experience.",
+            fontSize = 14.sp,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(32.dp))
+        
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "ENABLE AI TOOLS",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Switch(
+                checked = viewModel.isAiEnabled,
+                onCheckedChange = { viewModel.toggleAi(it) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.background,
+                    checkedTrackColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        }
+        
+        Spacer(modifier = Modifier.height(48.dp))
+        
+        Button(
+            onClick = onNext,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(28.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background)
+        ) {
+            Text("CONTINUE", fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -209,6 +273,21 @@ fun ApiKeyStep(viewModel: MainViewModel, onNext: () -> Unit) {
         ) {
             Text("NEXT", fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        TextButton(
+            onClick = onNext,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "LATER",
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+            )
+        }
     }
 }
 
@@ -240,7 +319,7 @@ fun NothingComposeTutorialStep(onNext: () -> Unit) {
         Spacer(modifier = Modifier.height(32.dp))
 
         Text(
-            text = "Nothing Compose uses AI to help you write perfect messages in any tone. Just describe what you want to say.",
+            text = "Essential Compose uses AI to help you write perfect messages in any tone. Just describe what you want to say.",
             fontSize = 14.sp,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
@@ -261,14 +340,14 @@ fun NothingComposeTutorialStep(onNext: () -> Unit) {
 }
 
 @Composable
-fun EssentialNotesTutorialStep(onNext: () -> Unit) {
+fun EssentialNotesTutorialStep(viewModel: MainViewModel, onNext: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         NothingDotMatrixText(
-            text = "Notes",
+            text = if (viewModel.isAiEnabled) "Essential Notes" else "Private Notes",
             dotSize = 3.dp,
             charSpacing = 4.dp,
             activeColor = MaterialTheme.colorScheme.onBackground
@@ -288,7 +367,11 @@ fun EssentialNotesTutorialStep(onNext: () -> Unit) {
         Spacer(modifier = Modifier.height(32.dp))
 
         Text(
-            text = "Essential Notes is integrated directly into your messages. Save important information, thoughts, and tasks instantly.",
+            text = if (viewModel.isAiEnabled) {
+                "Essential Notes is integrated directly into your messages. Save important information, thoughts, and tasks instantly."
+            } else {
+                "Essential Notes is your local workspace for thoughts and reminders. Simple, private, and always available."
+            },
             fontSize = 14.sp,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),

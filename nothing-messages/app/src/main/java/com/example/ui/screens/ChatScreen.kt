@@ -48,8 +48,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
 import android.content.ClipboardManager
 import android.content.ClipData
+import android.content.Context
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextDecoration
@@ -118,6 +120,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.runtime.rememberCoroutineScope
@@ -135,6 +139,7 @@ import com.example.ui.theme.NothingRed
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.content.Intent
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -570,7 +575,7 @@ fun ChatScreen(
                         // Dynamic Voice Recorder UI HUD
                         VoiceRecorderPanel(viewModel)
                     } else {
-                        // Classic text input pane with long-press Nothing Compose launcher
+                        // Classic text input pane with long-press Essential Compose launcher
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -626,12 +631,11 @@ fun ChatScreen(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            // Send Button with tactile swipe-up to Nothing Compose AI and essential panel
+                            // Send Button with tactile swipe-up to Essential Compose AI and essential panel
                             val isInputEmpty = messageInput.trim().isEmpty()
                             val isSlidUp = sendButtonOffsetY.value < dragThreshold / 2f
                             val buttonBgColor = if (isSlidUp) Color(0xFFFFC000) else MaterialTheme.colorScheme.onBackground
                             val iconColor = if (isSlidUp) Color.Black else MaterialTheme.colorScheme.background
-                            val context = LocalContext.current
 
                             Box(
                                 modifier = Modifier
@@ -639,7 +643,8 @@ fun ChatScreen(
                                     .offset { androidx.compose.ui.unit.IntOffset(0, sendButtonOffsetY.value.toInt()) }
                                     .clip(CircleShape)
                                     .background(buttonBgColor)
-                                    .pointerInput(isInputEmpty) {
+                                    .pointerInput(isInputEmpty, viewModel.isAiEnabled) {
+                                        if (!viewModel.isAiEnabled) return@pointerInput
                                         detectVerticalDragGestures(
                                             onDragStart = { isSwipingSendButton = true },
                                             onDragEnd = {
@@ -722,13 +727,19 @@ fun ChatScreen(
                         viewModel.deleteMessage(messageMenuTarget!!)
                         messageMenuTarget = null
                     },
+                    onCopyText = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        val clip = ClipData.newPlainText("Message Text", messageMenuTarget!!.text)
+                        clipboard.setPrimaryClip(clip)
+                        messageMenuTarget = null
+                    },
                     onDismiss = { messageMenuTarget = null }
                 )
             }
 
-            // 7. Nothing Compose Bottom Sheet
+            // 7. Essential Compose Bottom Sheet
             if (showNothingComposeSheet) {
-                NothingComposeBottomSheet(
+                EssentialComposeBottomSheet(
                     viewModel = viewModel,
                     onDismiss = { showNothingComposeSheet = false }
                 )
@@ -738,7 +749,6 @@ fun ChatScreen(
 }
 
 // Asymmetrical Custom Speech Bubbles (Nothing OS Style)
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageBubble(
     message: MessageEntity,
@@ -748,6 +758,10 @@ fun MessageBubble(
 ) {
     val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
     val timeStr = sdf.format(Date(message.timestamp))
+    val context = LocalContext.current
+
+    var offsetX by remember { mutableStateOf(0f) }
+    val animatedOffsetX by animateFloatAsState(targetValue = offsetX)
 
     val bubbleShape = if (isMe) {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
@@ -755,169 +769,224 @@ fun MessageBubble(
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
     }
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .pointerInput(Unit) {
-                detectTapGestures(
-                    onLongPress = { onLongClick() },
-                    onDoubleTap = { onReplySwipe() }
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        if (dragAmount > 0) { // Only swipe right
+                            offsetX = (offsetX + dragAmount).coerceAtMost(80f)
+                        }
+                    },
+                    onDragEnd = {
+                        if (offsetX >= 70f) {
+                            onReplySwipe()
+                        }
+                        offsetX = 0f
+                    },
+                    onDragCancel = { offsetX = 0f }
                 )
-            },
-        horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start
+            }
     ) {
-        Column(
-            horizontalAlignment = if (isMe) Alignment.End else Alignment.Start,
-            modifier = Modifier.widthIn(max = 280.dp)
+        if (offsetX > 0) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Default.Reply,
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 12.dp)
+                    .size(24.dp)
+                    .alpha((offsetX / 80f).coerceIn(0f, 1f)),
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { androidx.compose.ui.unit.IntOffset(animatedOffsetX.toInt(), 0) }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onLongPress = { onLongClick() }
+                    )
+                },
+            horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start
         ) {
-            // Reply context inside bubble
-            if (message.replyToText != null) {
-                Box(
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .background(
-                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f),
-                            RoundedCornerShape(8.dp)
-                        )
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                        .padding(8.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "Replying:",
-                            fontSize = 9.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            text = message.replyToText,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1
-                        )
+            Column(
+                horizontalAlignment = if (isMe) Alignment.End else Alignment.Start,
+                modifier = Modifier.widthIn(max = 280.dp)
+            ) {
+                // Reply context inside bubble
+                if (message.replyToText != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                            .padding(8.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = "Replying:",
+                                fontSize = 9.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = message.replyToText,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
-            }
 
-            // Main Message Content
-            Card(
-                shape = bubbleShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isMe) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    }
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (isMe) Color.Transparent else MaterialTheme.colorScheme.outline
-                ),
-                modifier = Modifier.animateContentSize()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    // Attachment render if exists
-                    when (message.attachmentType) {
-                        "IMAGE" -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(200.dp, 120.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.DarkGray)
-                                    .border(1.dp, Color.LightGray, RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (!message.attachmentPath.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = message.attachmentPath,
-                                        contentDescription = null,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                    )
-                                } else {
-                                    Text("IMAGE", color = Color.White)
+                // Main Message Content
+                Card(
+                    shape = bubbleShape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isMe) {
+                            MaterialTheme.colorScheme.onBackground
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isMe) Color.Transparent else MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier.animateContentSize()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        // Attachment render if exists
+                        when (message.attachmentType) {
+                            "IMAGE" -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(200.dp, 120.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.DarkGray)
+                                        .border(1.dp, Color.LightGray, RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!message.attachmentPath.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = message.attachmentPath,
+                                            contentDescription = null,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                        )
+                                    } else {
+                                        Text("IMAGE", color = Color.White)
+                                    }
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                        "FILE" -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        Color.Black.copy(alpha = 0.1f),
-                                        RoundedCornerShape(8.dp)
+                            "FILE" -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Color.Black.copy(alpha = 0.1f),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AttachFile,
+                                        contentDescription = null,
+                                        tint = if (isMe) Color.Black else Color.White,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
-                                    .padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AttachFile,
-                                    contentDescription = null,
-                                    tint = if (isMe) Color.Black else Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = message.text,
-                                    fontSize = 12.sp,
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    color = if (isMe) Color.Black else Color.White
-                                )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = message.text,
+                                        fontSize = 12.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        color = if (isMe) Color.Black else Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        "VOICE" -> {
-                            VoiceBubblePlayer(message = message, isMe = isMe)
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        "VIDEO" -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(200.dp, 120.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.Black),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(imageVector = Icons.Default.PlayArrow, contentDescription = "Video", tint = Color.White)
+                            "VOICE" -> {
+                                VoiceBubblePlayer(message = message, isMe = isMe)
+                                Spacer(modifier = Modifier.height(4.dp))
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                        "GIF" -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(200.dp, 120.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.DarkGray),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("GIF", color = Color.White)
+                            "VIDEO" -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(200.dp, 120.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.Black),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = "Video", tint = Color.White)
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            "GIF" -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(200.dp, 120.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.DarkGray),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("GIF", color = Color.White)
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
                         }
-                    }
 
-                    if (message.attachmentType != "FILE" && message.attachmentType != "VOICE") {
-                        val context = LocalContext.current
-                        val background = MaterialTheme.colorScheme.background
-                        val onBackground = MaterialTheme.colorScheme.onBackground
-                        val annotatedString = remember(message.text, isMe, background, onBackground) {
-                            buildAnnotatedString {
-                                append(message.text)
-                                val regex = "\\b\\d{6,8}\\b".toRegex()
-                                if (message.text.contains("code", ignoreCase = true) || message.text.contains("authentication", ignoreCase = true) || message.text.contains("2factor", ignoreCase = true)) {
-                                    regex.findAll(message.text).forEach { matchResult ->
+                        if (message.attachmentType != "FILE" && message.attachmentType != "VOICE") {
+                            val background = MaterialTheme.colorScheme.background
+                            val onBackground = MaterialTheme.colorScheme.onBackground
+                            val primaryColor = MaterialTheme.colorScheme.primary
+                            val annotatedString = remember(message.text, isMe, background, onBackground, primaryColor) {
+                                buildAnnotatedString {
+                                    append(message.text)
+                                    // 2FA code detection
+                                    val regex2fa = "\\b\\d{6,8}\\b".toRegex()
+                                    if (message.text.contains("code", ignoreCase = true) || message.text.contains("authentication", ignoreCase = true) || message.text.contains("2factor", ignoreCase = true)) {
+                                        regex2fa.findAll(message.text).forEach { matchResult ->
+                                            addStyle(
+                                                style = SpanStyle(
+                                                    textDecoration = TextDecoration.Underline,
+                                                    color = if (isMe) background else onBackground
+                                                ),
+                                                start = matchResult.range.first,
+                                                end = matchResult.range.last + 1
+                                            )
+                                            addStringAnnotation(
+                                                tag = "2fa_code",
+                                                annotation = matchResult.value,
+                                                start = matchResult.range.first,
+                                                end = matchResult.range.last + 1
+                                            )
+                                        }
+                                    }
+                                    
+                                    // URL detection
+                                    val urlRegex = "(https?://[\\w\\d\\.#\\?\\/&\\%\\=\\-\\~]+)".toRegex()
+                                    urlRegex.findAll(message.text).forEach { matchResult ->
                                         addStyle(
                                             style = SpanStyle(
                                                 textDecoration = TextDecoration.Underline,
-                                                color = if (isMe) background else onBackground
+                                                color = if (isMe) background else primaryColor
                                             ),
                                             start = matchResult.range.first,
                                             end = matchResult.range.last + 1
                                         )
                                         addStringAnnotation(
-                                            tag = "2fa_code",
+                                            tag = "url",
                                             annotation = matchResult.value,
                                             start = matchResult.range.first,
                                             end = matchResult.range.last + 1
@@ -925,82 +994,109 @@ fun MessageBubble(
                                     }
                                 }
                             }
-                        }
-                        ClickableText(
-                            text = annotatedString,
-                            style = TextStyle(
-                                fontSize = 14.sp,
-                                color = if (isMe) background else onBackground
-                            ),
-                            onClick = { offset ->
-                                annotatedString.getStringAnnotations(tag = "2fa_code", start = offset, end = offset)
-                                    .firstOrNull()?.let { annotation ->
-                                        val code = annotation.item
-                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                        val clip = ClipData.newPlainText("2FA Code", code)
-                                        clipboard.setPrimaryClip(clip)
-                                    }
-                            }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = timeStr,
-                            fontSize = 9.sp,
-                            color = if (isMe) {
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.6f)
-                            } else {
-                                MaterialTheme.colorScheme.secondary
-                            }
-                        )
-                        if (isMe) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            val statusIcon = when (message.status) {
-                                "READ" -> Icons.Default.DoneAll
-                                "DELIVERED" -> Icons.Default.DoneAll
-                                "FAILED" -> Icons.Default.ErrorOutline
-                                else -> Icons.Default.Done // "SENT"
-                            }
-                            Icon(
-                                imageVector = statusIcon,
-                                contentDescription = message.status,
-                                modifier = Modifier.size(10.dp),
-                                tint = MaterialTheme.colorScheme.background.copy(alpha = 0.6f)
+                            
+                            var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                            
+                            Text(
+                                text = annotatedString,
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    color = if (isMe) background else onBackground
+                                ),
+                                onTextLayout = { layoutResult = it },
+                                modifier = Modifier.pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onTap = { offset ->
+                                            layoutResult?.let { layout ->
+                                                val position = layout.getOffsetForPosition(offset)
+                                                annotatedString.getStringAnnotations(tag = "2fa_code", start = position, end = position)
+                                                    .firstOrNull()?.let { annotation ->
+                                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                                        clipboard.setPrimaryClip(ClipData.newPlainText("2FA Code", annotation.item))
+                                                    }
+                                                annotatedString.getStringAnnotations(tag = "url", start = position, end = position)
+                                                    .firstOrNull()?.let { annotation ->
+                                                        try {
+                                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(annotation.item))
+                                                            context.startActivity(intent)
+                                                        } catch (e: Exception) {}
+                                                    }
+                                            }
+                                        },
+                                        onLongPress = { offset ->
+                                            layoutResult?.let { layout ->
+                                                val position = layout.getOffsetForPosition(offset)
+                                                annotatedString.getStringAnnotations(tag = "url", start = position, end = position)
+                                                    .firstOrNull()?.let { annotation ->
+                                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                                        clipboard.setPrimaryClip(ClipData.newPlainText("Link", annotation.item))
+                                                        // Haptic feedback for copy
+                                                    } ?: onLongClick() // Fallback to message menu
+                                            }
+                                        }
+                                    )
+                                }
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = timeStr,
+                                fontSize = 9.sp,
+                                color = if (isMe) {
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.6f)
+                                } else {
+                                    MaterialTheme.colorScheme.secondary
+                                }
+                            )
+                            if (isMe) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                val statusIcon = when (message.status) {
+                                    "READ" -> Icons.Default.DoneAll
+                                    "DELIVERED" -> Icons.Default.DoneAll
+                                    "FAILED" -> Icons.Default.ErrorOutline
+                                    else -> Icons.Default.Done // "SENT"
+                                }
+                                Icon(
+                                    imageVector = statusIcon,
+                                    contentDescription = message.status,
+                                    modifier = Modifier.size(10.dp),
+                                    tint = MaterialTheme.colorScheme.background.copy(alpha = 0.6f)
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            // Reactions capsule below bubble
-            if (message.reactions.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                ) {
-                    message.reactions.split(",").forEach { react ->
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline,
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(text = react, fontSize = 11.sp)
+                // Reactions capsule below bubble
+                if (message.reactions.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        message.reactions.split(",").forEach { react ->
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceVariant,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(text = react, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
@@ -1447,6 +1543,7 @@ fun MessageActionsOverlay(
     message: MessageEntity,
     onReaction: (String) -> Unit,
     onDelete: () -> Unit,
+    onCopyText: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -1498,10 +1595,27 @@ fun MessageActionsOverlay(
                     text = "ACTIONS",
                     fontSize = 10.sp,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.secondary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onCopyText)
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add, // Placeholder for Copy
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(text = "Copy Message Text", color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp)
+                }
 
                 Row(
                     modifier = Modifier
@@ -1517,7 +1631,7 @@ fun MessageActionsOverlay(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text(text = "Delete Message", color = NothingRed, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(text = "Delete Message", color = NothingRed, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Row(
@@ -1640,7 +1754,7 @@ fun CustomizeChatDialog(
                     text = "BACKGROUND STYLE",
                     fontSize = 11.sp,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
                 )
 
@@ -1687,7 +1801,7 @@ fun CustomizeChatDialog(
                     text = "DOT-MATRIX PATTERNS",
                     fontSize = 11.sp,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
                 )
 

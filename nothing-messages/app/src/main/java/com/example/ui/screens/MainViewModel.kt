@@ -84,6 +84,7 @@ sealed interface Screen {
 class MainViewModel(private val context: Context) : ViewModel() {
     private val repository = MessageRepository(context)
     private val contactsProvider = ContactsProvider(context)
+    private val googleContactsSyncManager = com.example.data.service.GoogleContactsSyncManager(context)
     
     private val _deviceContacts = MutableStateFlow<List<DeviceContact>>(emptyList())
     val deviceContacts: StateFlow<List<DeviceContact>> = _deviceContacts.asStateFlow()
@@ -118,6 +119,7 @@ class MainViewModel(private val context: Context) : ViewModel() {
     fun completeOnboarding() {
         isOnboardingCompleted = true
         prefs.edit().putBoolean("onboarding_completed", true).apply()
+        importSystemMessages()
         navigateTo(Screen.ConversationList)
     }
 
@@ -179,6 +181,12 @@ class MainViewModel(private val context: Context) : ViewModel() {
             navigateTo(Screen.Onboarding)
         } else {
             navigateTo(Screen.ConversationList)
+        }
+    }
+
+    fun syncGoogleContacts(accessToken: String) {
+        viewModelScope.launch {
+            googleContactsSyncManager.syncContacts(accessToken)
         }
     }
 
@@ -563,6 +571,12 @@ class MainViewModel(private val context: Context) : ViewModel() {
     var experimentalFeaturesEnabled by mutableStateOf(true) // Always enabled as requested
         private set
 
+    var isAiEnabled by mutableStateOf(prefs.getBoolean("is_ai_enabled", true))
+        private set
+
+    var isImportingMessages by mutableStateOf(false)
+        private set
+
     var useBackendProxy by mutableStateOf(prefs.getBoolean("use_backend_proxy", false))
         private set
 
@@ -655,6 +669,12 @@ class MainViewModel(private val context: Context) : ViewModel() {
             }
             
             loadMyProfile()
+            
+            // Automatic one-time SMS import
+            if (!prefs.getBoolean("sms_import_performed_v1", false)) {
+                importSystemMessages()
+                prefs.edit().putBoolean("sms_import_performed_v1", true).apply()
+            }
         }
         startScheduledMessageDeliveryChecker()
         checkDefaultSmsStatus(context)
@@ -1298,7 +1318,7 @@ class MainViewModel(private val context: Context) : ViewModel() {
         return ""
     }
 
-    // --- AI Nothing Compose Assistant ---
+    // --- AI Essential Compose Assistant ---
     var activeComposeAction by mutableStateOf<String?>(null)
         private set
 
@@ -1373,6 +1393,38 @@ class MainViewModel(private val context: Context) : ViewModel() {
     fun toggleExperimentalFeatures(enabled: Boolean) {
         experimentalFeaturesEnabled = enabled
         prefs.edit().putBoolean("experimental_features", enabled).apply()
+    }
+
+    fun toggleAi(enabled: Boolean) {
+        isAiEnabled = enabled
+        prefs.edit().putBoolean("is_ai_enabled", enabled).apply()
+    }
+
+    fun sendFeedback(text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                val feedback = hashMapOf(
+                    "userId" to (currentUser?.uid ?: "guest"),
+                    "email" to (currentUser?.email ?: "guest"),
+                    "text" to text,
+                    "timestamp" to System.currentTimeMillis(),
+                    "device" to Build.MODEL,
+                    "version" to "1.0.1"
+                )
+                db.collection("feedback")
+                    .add(feedback)
+                    .addOnSuccessListener {
+                        Log.d("Feedback", "Feedback sent successfully")
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("Feedback", "Error sending feedback", e)
+                    }
+            } catch (e: Exception) {
+                Log.e("Feedback", "Firestore not available", e)
+            }
+        }
     }
 
     fun toggleUseBackendProxy(enabled: Boolean) {
@@ -1472,62 +1524,90 @@ class MainViewModel(private val context: Context) : ViewModel() {
     }
 
     fun importSystemMessages() {
+        if (isImportingMessages) return
+        isImportingMessages = true
         viewModelScope.launch(Dispatchers.IO) {
-            val cursor = context.contentResolver.query(
-                Telephony.Sms.CONTENT_URI,
-                arrayOf(
-                    Telephony.Sms.ADDRESS,
-                    Telephony.Sms.BODY,
-                    Telephony.Sms.DATE,
-                    Telephony.Sms.TYPE
-                ),
-                null,
-                null,
-                Telephony.Sms.DATE + " ASC"
-            )
+            try {
+                val cursor = context.contentResolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    arrayOf(
+                        Telephony.Sms.ADDRESS,
+                        Telephony.Sms.BODY,
+                        Telephony.Sms.DATE,
+                        Telephony.Sms.TYPE
+                    ),
+                    null,
+                    null,
+                    Telephony.Sms.DATE + " ASC"
+                )
 
-            cursor?.use {
-                val addressIndex = it.getColumnIndex(Telephony.Sms.ADDRESS)
-                val bodyIndex = it.getColumnIndex(Telephony.Sms.BODY)
-                val dateIndex = it.getColumnIndex(Telephony.Sms.DATE)
-                val typeIndex = it.getColumnIndex(Telephony.Sms.TYPE)
+                val chatCache = mutableMapOf<String, ChatEntity>()
+                val messageCache = mutableMapOf<String, Set<String>>() // chatId to set of message keys
 
-                while (it.moveToNext()) {
-                    val address = it.getString(addressIndex) ?: "Unknown"
-                    val body = it.getString(bodyIndex) ?: ""
-                    val timestamp = it.getLong(dateIndex)
-                    val type = it.getInt(typeIndex) // 1 = inbox, 2 = sent
+                cursor?.use {
+                    val addressIndex = it.getColumnIndex(Telephony.Sms.ADDRESS)
+                    val bodyIndex = it.getColumnIndex(Telephony.Sms.BODY)
+                    val dateIndex = it.getColumnIndex(Telephony.Sms.DATE)
+                    val typeIndex = it.getColumnIndex(Telephony.Sms.TYPE)
 
-                    // Find or create chat
-                    var chat = repository.getChatByPhoneSync(address)
-                    if (chat == null) {
-                        val chatId = UUID.randomUUID().toString()
-                        chat = ChatEntity(
-                            id = chatId,
-                            contactName = address,
-                            contactPhone = address,
-                            avatarColor = 0xFF424242.toInt(),
-                            isPinned = false,
-                            isArchived = false,
-                            unreadCount = 0,
-                            lastMessage = body,
-                            lastMessageTime = timestamp
-                        )
-                        repository.insertChatSync(chat)
-                    } else {
-                        repository.updateLastMessageSync(chat.id, body, timestamp, chat.unreadCount)
+                    while (it.moveToNext()) {
+                        val address = it.getString(addressIndex) ?: "Unknown"
+                        val body = it.getString(bodyIndex) ?: ""
+                        val timestamp = it.getLong(dateIndex)
+                        val type = it.getInt(typeIndex) // 1 = inbox, 2 = sent
+
+                        // Find or create chat
+                        var chat = chatCache[address] ?: repository.getChatByPhoneSync(address)
+                        if (chat == null) {
+                            val chatId = UUID.randomUUID().toString()
+                            chat = ChatEntity(
+                                id = chatId,
+                                contactName = address,
+                                contactPhone = address,
+                                avatarColor = 0xFF424242.toInt(),
+                                isPinned = false,
+                                isArchived = false,
+                                unreadCount = 0,
+                                lastMessage = body,
+                                lastMessageTime = timestamp
+                            )
+                            repository.insertChatSync(chat)
+                            chatCache[address] = chat
+                        } else {
+                            if (timestamp > chat.lastMessageTime) {
+                                repository.updateLastMessageSync(chat.id, body, timestamp, chat.unreadCount)
+                                chatCache[address] = chat.copy(lastMessage = body, lastMessageTime = timestamp)
+                            }
+                        }
+
+                        // Get message cache for this chat
+                        val existingKeys = messageCache.getOrPut(chat.id) {
+                            repository.getMessagesForChat(chat!!.id).first().map { msg ->
+                                "${msg.text}_${msg.timestamp}_${msg.senderId}"
+                            }.toSet()
+                        }
+
+                        val currentKey = "${body}_${timestamp}_${if (type == 1) "contact" else "me"}"
+                        if (!existingKeys.contains(currentKey)) {
+                            val messageId = UUID.randomUUID().toString()
+                            val messageEntity = MessageEntity(
+                                id = messageId,
+                                chatId = chat.id,
+                                senderId = if (type == 1) "contact" else "me",
+                                text = body,
+                                timestamp = timestamp
+                            )
+                            repository.insertMessageSync(messageEntity)
+                            // Update cache for next iteration in same chat
+                            messageCache[chat.id] = existingKeys + currentKey
+                        }
                     }
-
-                    // Insert message
-                    val messageId = UUID.randomUUID().toString()
-                    val messageEntity = MessageEntity(
-                        id = messageId,
-                        chatId = chat!!.id,
-                        senderId = if (type == 1) "contact" else "me",
-                        text = body,
-                        timestamp = timestamp
-                    )
-                    repository.insertMessageSync(messageEntity)
+                }
+            } catch (e: Exception) {
+                Log.e("Import", "Error importing messages", e)
+            } finally {
+                withContext(Dispatchers.Main) {
+                    isImportingMessages = false
                 }
             }
         }
